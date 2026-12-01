@@ -943,7 +943,7 @@ test_backend_capability_table_matches_prior_name_lists() {
         state-verified) yes_list="tmux herdr rex t3code" ;;
         exit) yes_list="tmux herdr zellij orca cmux paseo rex tern hc" ;;
         relaunch) yes_list="tmux herdr rex" ;;
-        secondmate) yes_list="tmux herdr zellij rex t3code" ;;
+        secondmate) yes_list="tmux herdr zellij rex t3code hc" ;;
         remote-secondmate) yes_list="herdr rex" ;;
         supervisor) yes_list="tmux herdr rex t3code" ;;
       esac
@@ -1173,19 +1173,19 @@ test_backend_source_requires_unreadable_hermes_helper() {
   _backend_source_hermes_helper_condition unreadable
 }
 
-# bin/fm-backend.sh's FM_BACKEND_SECONDMATE is the one owner of which
+# bin/fm-backend.sh's `secondmate` capability is the one owner of which
 # spawn-capable backends host a persistent --secondmate launch; fm-spawn.sh's
 # refusal and fm-secondmate-move.sh's target check both read it.
 test_backend_secondmate_support_is_one_table() {
   local backend
   for backend in tmux herdr zellij rex t3code hc; do
-    fm_backend_secondmate_supported "$backend" || fail "$backend must host a second mate"
+    fm_backend_capable "$backend" secondmate 2>/dev/null || fail "$backend must host a second mate"
     fm_backend_validate_spawn "$backend" 2>/dev/null || fail "a secondmate-capable backend must be spawn-capable: $backend"
   done
   for backend in orca cmux paseo tern bogus ''; do
-    fm_backend_secondmate_supported "$backend" && fail "'$backend' must not host a second mate"
+    fm_backend_capable "$backend" secondmate 2>/dev/null && fail "'$backend' must not host a second mate"
   done
-  pass "fm_backend_secondmate_supported: tmux, herdr, zellij, rex, t3code, and hc host second mates; orca, cmux, paseo, tern, and unknown names do not"
+  pass "the secondmate capability: tmux, herdr, zellij, rex, t3code, and hc host second mates; orca, cmux, paseo, tern, and unknown names do not"
 }
 
 test_backend_validate_spawn_accepts_orca() {
