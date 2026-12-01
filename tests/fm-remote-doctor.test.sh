@@ -1555,6 +1555,18 @@ if command -v node >/dev/null 2>&1; then
   done
   pass "a core that does not keep running after logout is a human gap --fix never touches"
 
+  # A Linux host with no user service manager never reports a boolean, so the
+  # account owner can accept that with an explicit marker file on the host.
+  new_case Linux no-herdr
+  install_case_hc
+  mkdir -p "$CASE_STATE/hcfake" "$CASE_HOME/.config/firstmate"
+  printf 'null\n' > "$CASE_STATE/hcfake/keeps-running"
+  : > "$CASE_HOME/.config/firstmate/accept-unproven-hc-persistence"
+  doctor --backend hc
+  expect_code 0 "$DOCTOR_RC" "an accepted unproven persistence marker did not make the host ready"$'\n'"$DOCTOR_OUT"
+  assert_not_contains "$DOCTOR_OUT" 'check hc-server=human:' "the accepted marker still left a human gap"
+  pass "a Linux core with unproven persistence is accepted only with the host's explicit marker"
+
   # herdr-core 0.1.21 on macOS reports `"keeps_running_after_logout": null`
   # from `server status --json` (captured from the real binary), and no update
   # changes that, so a macOS host is told remote hc mates need a Linux host

@@ -951,9 +951,14 @@ check_hc_server() {
           "run this remote second mate on a Linux host, or on the herdr or rex backend on this macOS host"
         return 0
       fi
-      record hc-server "human: the herdr-core core for session $session reports no explicit boolean keeps_running_after_logout; persistence is unproven" \
-        "update Herdr Core on that account, then rerun this command"
-      return 0
+      # A Linux host with no user service manager, such as a container, never
+      # reports a boolean. The account owner may accept that explicitly by
+      # creating this marker file on the host; nothing else relaxes the gate.
+      if [ ! -f "${HOME:-/nonexistent}/.config/firstmate/accept-unproven-hc-persistence" ]; then
+        record hc-server "human: the herdr-core core for session $session reports no explicit boolean keeps_running_after_logout; persistence is unproven" \
+          "update Herdr Core on that account, or on a host with no user service manager create ~/.config/firstmate/accept-unproven-hc-persistence to accept that a terminal may not survive the host's session ending, then rerun this command"
+        return 0
+      fi
       ;;
   esac
   if ! hc_adapter_run fm_backend_hc_container_ensure >/dev/null 2>&1; then

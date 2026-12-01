@@ -291,6 +291,7 @@ An answering exit-empty server is reported as a human gap: at a time when nothin
 Because Rex starts a missing server as exit-empty, nothing else Firstmate runs for a remote second mate starts one: while no server answers, the remote endpoint state reads `unreadable`, and recovery waits for this repair to start the persistent server.
 Under `--backend hc`, the doctor reads the core only through a socket it has proven live, because hc starts an empty core on contact with a dead one.
 A core that does not report `keeps_running_after_logout: true`, or that speaks another protocol generation, is a human gap.
+On a Linux host with no user service manager, such as a container, the core never reports a boolean; creating `~/.config/firstmate/accept-unproven-hc-persistence` on that account accepts that a terminal may not survive the host's session ending.
 On macOS that gap says remote hc second mates need a Linux host, because herdr-core there reports `keeps_running_after_logout: null` and no update changes it.
 A core that does not answer is a human gap too: connect the machine from Herdr.app or start the account's herdr-core user service.
 `--fix` never starts, stops, or restarts a core, because a core started from the doctor's session is not necessarily the one the app shows, and stopping one ends every terminal in it.
