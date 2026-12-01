@@ -3009,7 +3009,7 @@ launch_template() {
       printf '%s' 'codex __MODELFLAG____EFFORTFLAG____CODEXAPPROVALFLAG__ --disable hooks -c "notify=[\"bash\",\"-c\",\"touch __TURNEND__\"]" "$(__OPINPUT__ encode launch-brief < __BRIEF__)"'
     fi
     ;;
-  opencode) printf '%s' 'OPENCODE_CONFIG_CONTENT='\''{"permission":{"*":"allow"}__EFFORTFLAG__}'\'' __OPENCODEBIN__ __MODELFLAG__--prompt "$(__OPINPUT__ encode launch-brief < __BRIEF__)"' ;;
+  opencode) printf '%s' 'OPENCODE_CONFIG_CONTENT='\''{"permission":{"*":"allow"}__OPENCODEAGENT____EFFORTFLAG__}'\'' __OPENCODEBIN__ __MODELFLAG__--prompt "$(__OPINPUT__ encode launch-brief < __BRIEF__)"' ;;
   pi | pi-signed)
     printf '%s' '__PIBIN____PITUIMODE____PIAPPROVE____PIEXCLUDE____PIRESUME__'
     if [ "$kind" = secondmate ]; then
@@ -7718,6 +7718,20 @@ opencode)
   fi
   [ "$OPENCODE_MAJOR" -lt 2 ] || oc_launch_bin="$oc_launch_bin --standalone"
   LAUNCH=${LAUNCH//__OPENCODEBIN__/"$oc_launch_bin"}
+  # A role agent file the captain installed under OpenCode's global agents
+  # directory (firstmate-worker, firstmate-scout, firstmate-secondmate) becomes
+  # this session's default agent. Inline config outranks a captain
+  # OPENCODE_CONFIG file's default_agent. Absent file: nothing is emitted and the
+  # session keeps whatever default agent OpenCode would have used.
+  case "$KIND" in
+    scout) oc_agent=firstmate-scout ;;
+    secondmate) oc_agent=firstmate-secondmate ;;
+    *) oc_agent=firstmate-worker ;;
+  esac
+  oc_agent_dir=${OPENCODE_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/opencode}
+  oc_agent_fragment=
+  [ ! -f "$oc_agent_dir/agents/$oc_agent.md" ] || oc_agent_fragment=",\"default_agent\":\"$oc_agent\""
+  LAUNCH=${LAUNCH//__OPENCODEAGENT__/$oc_agent_fragment}
   ;;
 polytoken)
   LAUNCH=${LAUNCH//__POLYTOKENBIN__/"$(shell_quote "$POLYTOKEN_BIN")"}

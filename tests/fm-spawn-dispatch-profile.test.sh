@@ -154,6 +154,7 @@ run_spawn() {
     FM_FAKE_CURSOR_MODELS="${FM_TEST_CURSOR_MODELS:-}" \
     FM_FAKE_CURSOR_LIST_STATUS="${FM_TEST_CURSOR_LIST_STATUS:-0}" \
     GROK_HOME="$home/grok-home" \
+    OPENCODE_CONFIG_DIR="${FM_TEST_OPENCODE_CONFIG_DIR:-$home/no-opencode-config}" \
     fm_test_run_spawn "$home" "$wt" "$fakebin" "$@"
 }
 
@@ -1185,6 +1186,34 @@ test_opencode_without_effort_keeps_launch_config_unchanged() {
   assert_not_contains "$launch" '"variant"' "opencode launch without effort must not write a variant"
   assert_not_contains "$launch" "--model" "opencode interactive launch must not pass removed --model"
   pass "opencode without an effort keeps the model pin and omits variant"
+}
+
+test_opencode_role_agent_becomes_default_agent() {
+  local rec id id2 out status launch agents
+  id=profile-opencode-agent-z7d
+  id2=profile-opencode-agent-scout-z7d
+  rec=$(make_spawn_case profile-opencode-agent opencode "$id" "$id2")
+  read_case_record "$rec"
+  agents="$CASE_DIR/oc-config"
+  mkdir -p "$agents/agents"
+  : > "$agents/agents/firstmate-worker.md"
+  : > "$agents/agents/firstmate-scout.md"
+  : > "$agents/agents/firstmate-secondmate.md"
+
+  out=$(FM_TEST_OPENCODE_CONFIG_DIR="$agents" run_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$PROJ_DIR" --model anthropic/claude-sonnet-4-5)
+  status=$?
+  expect_code 0 "$status" "opencode ship spawn with role agents installed should succeed"$'\n'"$out"
+  launch=$(fm_test_launch_unframe "$(cat "$LAUNCH_LOG")")
+  assert_contains "$launch" '"permission":{"*":"allow"},"default_agent":"firstmate-worker","model"' \
+    "opencode ship launch did not select the worker agent"
+
+  out=$(FM_TEST_OPENCODE_CONFIG_DIR="$agents" run_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id2" "$PROJ_DIR" --scout --model anthropic/claude-sonnet-4-5)
+  status=$?
+  expect_code 0 "$status" "opencode scout spawn with role agents installed should succeed"$'\n'"$out"
+  launch=$(fm_test_launch_unframe "$(cat "$LAUNCH_LOG")")
+  assert_contains "$launch" '"default_agent":"firstmate-scout"' \
+    "opencode scout launch did not select the scout agent"
+  pass "opencode launches name the role agent when it is installed"
 }
 
 test_opencode_emits_variant_for_openai_family_effort() {
@@ -3059,6 +3088,7 @@ test_cursor_refuses_model_absent_from_live_catalog
 test_cursor_failed_catalog_probe_does_not_block_spawn
 test_opencode_threads_model_and_effort_variant
 test_opencode_without_effort_keeps_launch_config_unchanged
+test_opencode_role_agent_becomes_default_agent
 test_opencode_emits_variant_for_openai_family_effort
 test_opencode_omits_variant_when_model_family_lacks_effort
 test_opencode1_passes_model_flag_and_variant_only_config
