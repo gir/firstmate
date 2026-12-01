@@ -784,7 +784,8 @@ fm_lock_try_create() {
       return 1
     fi
   else
-    FM_LOCK_PENDING_PREVIOUS_PID=${!:-}
+    # Bash 4.4 also applies nounset to ${!:-}; isolate the safe probe.
+    FM_LOCK_PENDING_PREVIOUS_PID=$(set +u; printf '%s' "$!")
     # Newer bash can enter EXIT before the child finishes. A process
     # substitution exposes its pid even before read returns the owner path.
     if ! IFS= read -r ownerdir < <(fm_lock_owner_dir "$lockdir"); then
