@@ -22,6 +22,8 @@ A timed-out shard may upload no artifact, so a complete green run is what keeps 
 
 The 2026-11-13 `tests/fm-pi-bash-timeout.test.sh` serial hint is a provisional local measurement of 1486 ms, the slowest of five successful `bin/fm-test-run.sh tests/fm-pi-bash-timeout.test.sh` samples (1288-1486 ms) on a macOS arm64 host, collected separately from coverage and lint checks.
 Replace it with an Ubuntu timing-artifact maximum at the next CI refresh; this is not whole-shard CI timing evidence.
+The new `tests/fm-remote-herdr-identity.test.sh` serial hint is provisionally 6158 ms, from a successful local macOS arm64 `bin/fm-test-run.sh` sample on 2026-11-08. Replace it with an Ubuntu timing-artifact maximum at the next CI refresh; this is not whole-shard CI timing evidence.
+The 2026-11-17 remote hc second-mate serial hints are provisional local measurements: 15000 ms for `tests/fm-remote-secondmate-hc.test.sh` and 20000 ms for `tests/fm-remote-secondmate-hc-smoke.test.sh`, above the slowest of three `bin/fm-test-run.sh` samples (11229-13111 ms and 16108-17253 ms) on a macOS arm64 host, until the next CI refresh replaces them with Ubuntu timing-artifact maxima.
 
 ## Parallel lanes
 

@@ -102,7 +102,6 @@ FM_BACKEND_CONFIG_DIR="${FM_CONFIG_OVERRIDE:-$FM_HOME/config}"
 # (docs/hc-backend.md).
 FM_BACKEND_KNOWN="tmux herdr zellij orca cmux paseo rex t3code tern hc"
 FM_BACKEND_SPAWN="tmux herdr zellij orca cmux paseo rex t3code tern hc"
-
 # fm_backend_list_contains: whitespace-delimited membership without relying on
 # shell word splitting. fm-backend.sh is normally sourced by bash scripts, but
 # zsh diagnostics can source it too, so backend-name matching must stay portable.
@@ -617,7 +616,7 @@ fm_backend_capability() {  # <backend> <cap>
     hc)
       cap_visible_capture=yes cap_push=no cap_keys='Escape Enter C-c C-u'
       cap_state_verified=no cap_exit=yes cap_relaunch=no
-      cap_secondmate=yes cap_remote_secondmate=no cap_supervisor=no
+      cap_secondmate=yes cap_remote_secondmate=yes cap_supervisor=no
       cap_required_tools='hc jq treehouse'
       ;;
     *)

@@ -944,7 +944,7 @@ test_backend_capability_table_matches_prior_name_lists() {
         exit) yes_list="tmux herdr zellij orca cmux paseo rex tern hc" ;;
         relaunch) yes_list="tmux herdr rex" ;;
         secondmate) yes_list="tmux herdr zellij rex t3code hc" ;;
-        remote-secondmate) yes_list="herdr rex" ;;
+        remote-secondmate) yes_list="herdr rex hc" ;;
         supervisor) yes_list="tmux herdr rex t3code" ;;
       esac
       want=no
