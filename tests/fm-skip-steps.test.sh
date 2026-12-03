@@ -86,13 +86,13 @@ test_spawn_launches_when_brief_and_registry_agree_on_skip() {
 
 test_spawn_refuses_a_skip_mismatch_before_launch() {
   local id out status
-  id=skip-mis-a
+  id="skip-mis-a"
   make_case missing "$id" "no-mistakes skip=pr,ci"
   out=$(run_spawn "$id" --mode no-mistakes --yolo off); status=$?
   [ "$status" -ne 0 ] || fail "a skip project launched on a brief without the skip"$'\n'"$out"
   assert_contains "$out" "step-skip mismatch" "the refusal did not name the drift"
   [ ! -e "$HOME_DIR/state/$id.meta" ] || fail "the refused spawn published a task record"
-  id=skip-mis-b
+  id="skip-mis-b"
   make_case extra "$id" "no-mistakes" --skip pr,ci
   out=$(run_spawn "$id" --mode no-mistakes --yolo off); status=$?
   [ "$status" -ne 0 ] || fail "a project with no skip launched on a skip brief"$'\n'"$out"
