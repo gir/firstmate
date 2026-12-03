@@ -239,6 +239,46 @@ fm_pr_text_valid() {  # <pr> <mode> <forge> <caller>
   return 0
 }
 
+# Closed-set gate for the no-mistakes steps a task skips (`--skip <csv>`). Only a
+# no-mistakes ship with no forge binding takes it. `push` is never skippable: a
+# skipped push leaves the pipeline's fix commits in its own gate repository, and
+# `ci` needs `pr` beside it because there is no pull request to watch. pr=manual
+# already implies skipping pr and ci, so the two are mutually exclusive.
+fm_nm_skip_valid() {  # <csv|none> <mode> <forge> <pr> <caller>
+  local skip=$1 mode=$2 forge=$3 pr=$4 caller=$5 step has_pr=0 has_ci=0 seen=','
+  [ "$skip" != none ] || return 0
+  [ -n "$skip" ] || { echo "error: $caller: empty step skip list" >&2; return 1; }
+  if [ "$mode" != no-mistakes ]; then
+    echo "error: $caller: skip= applies to mode=no-mistakes only - direct-PR and local-only run no pipeline" >&2
+    return 1
+  fi
+  if [ "$forge" != none ]; then
+    echo "error: $caller: skip= ships on a GitHub-style forge with no forge binding only, not forge=$forge" >&2
+    return 1
+  fi
+  if [ "$pr" != auto ]; then
+    echo "error: $caller: skip= cannot be combined with pr=$pr, which already skips pr and ci" >&2
+    return 1
+  fi
+  local IFS=','
+  for step in $skip; do
+    case "$step" in
+      review|test|document|lint) ;;
+      pr) has_pr=1 ;;
+      ci) has_ci=1 ;;
+      push) echo "error: $caller: the push step cannot be skipped, because the pipeline's fixes would never reach the worker's branch" >&2; return 1 ;;
+      *) echo "error: $caller: unknown step '$step' in skip list (expected review, test, document, lint, pr, or ci)" >&2; return 1 ;;
+    esac
+    case "$seen" in *",$step,"*) echo "error: $caller: step '$step' repeated in skip list" >&2; return 1 ;; esac
+    seen="$seen$step,"
+  done
+  if [ "$has_ci" -eq 1 ] && [ "$has_pr" -eq 0 ]; then
+    echo "error: $caller: ci cannot be skipped without pr, because the ci step watches the pull request the pr step opens" >&2
+    return 1
+  fi
+  return 0
+}
+
 # Closed-set gate for the linked issue a task closes. Only a no-mistakes ship
 # with no forge binding passes `--closes` to a pipeline whose pull request
 # GitHub can link; every other delivery has no run to carry it.
@@ -570,12 +610,56 @@ If you deliberately keep the PR a draft, append \`paused [at=<epoch>]: {why the 
 EOF
 }
 
-fm_dod_block() {  # <mode> <task-id> [branch] [<forge>] [<base>] [<consent>] [<pr>] [<closes>]
-  local mode=$1 id=$2 forge=${4:-none} base=${5:-} consent=${6:-} pr=${7:-auto} closes=${8:-}
+# The no-mistakes block for a project registered with `skip=<csv>`: the worker
+# passes `--skip <csv>` on every run and skips nothing else. When `pr` is among
+# the skipped steps no pull request exists, so after the run passes the worker
+# lands the branch the pipeline already pushed by fast-forwarding the base branch
+# on the remote; otherwise the ordinary pull-request flow follows, unchanged.
+fm_dod_skip_block() {  # <branch> <csv> <draft-check> <contract-suffix> <nm-base+closes> <base-name> <base-quoted-or-empty>
+  local branch=$1 skip=$2 draft_check=$3 suffix=$4 nm_extra=$5 base_name=$6 base_q=$7 drive=gh land=0 base_word
+  case ",$skip," in *,pr,*) land=1; drive=no-ci ;; esac
+  case ",$skip," in *,ci,*) drive=no-ci ;; esac
+  if [ -n "$base_q" ]; then base_word="\`$base_q\`"; else base_word='the repository default branch'; fi
+  cat <<EOF
+# Definition of done
+Delivery contract: mode=no-mistakes$suffix skip=$skip
+Ship branch: $branch
+This project runs the no-mistakes pipeline with some steps skipped: pass \`--skip $skip\` on every \`no-mistakes axi run\` for this task, and skip nothing else.
+The task is complete only when committed on your branch.
+When you believe it is complete, append \`done [at=<epoch>]: {summary}\` to the status file and stop.
+Firstmate will then instruct you to run /no-mistakes to validate and push.
+That first \`done:\` is the handoff that starts the pipeline, which owns the push; it is not a request to push from this copy.
+${nm_extra}
+EOF
+  fm_nm_driving_block "$drive"
+  if [ "$land" -eq 1 ]; then
+    cat <<EOF
+
+The \`pr\` step is skipped, so no pull request exists. When the run's outcome is passed, passed-with-skips, or passed-with-override, the pipeline has already pushed the validated head of \`$branch\`; landing it on $base_name is the final step this project's registered skip posture authorizes:
+1. Fast-forward only, never forced: \`git push origin $branch:<base>\`, where <base> is $base_word.
+2. If the push is rejected because the base moved, rebase your branch onto the base, commit nothing else, drive a new run, and push again. Never use a force flag.
+3. Then append \`done [at=<epoch>]: landed <sha> on <base>\`, naming the full commit sha now at the tip of the base, and stop. You are finished.
+That \`done:\` is accepted only when the named sha is this copy's HEAD and the run pushed it, so commit nothing after the last run.
+EOF
+  else
+    cat <<EOF
+
+After /no-mistakes reports CI green (the CI-ready return point), read the PR back from the forge and confirm it is not a draft $draft_check
+A draft cannot be merged, so a done report on one leaves the merge unasked.
+Then append \`done [at=<epoch>]: PR {url} checks green\` and stop. You are finished.
+That CI-ready \`done:\` is accepted only when this copy's HEAD - your latest commit - is one the /no-mistakes run pushed, so commit nothing after the run.
+If you deliberately keep the PR a draft, append \`paused [at=<epoch>]: {why the draft is held}\` instead of done.
+EOF
+  fi
+}
+
+fm_dod_block() {  # <mode> <task-id> [branch] [<forge>] [<base>] [<consent>] [<pr>] [<closes>] [<skip>]
+  local mode=$1 id=$2 forge=${4:-none} base=${5:-} consent=${6:-} pr=${7:-auto} closes=${8:-} skip=${9:-none}
   local branch=${3:-fm/$id} pr_base='' nm_base='' nm_closes='' nm_closes_manual='' contract_closes='' base_q contract_forge='' contract_consent='' forge_cli=gh-axi draft_check adapter
   fm_forge_valid_for_mode "$forge" "$mode" fm_dod_block || return 1
   fm_base_branch_valid "$base" "$mode" "$forge" fm_dod_block || return 1
   fm_pr_text_valid "$pr" "$mode" "$forge" fm_dod_block || return 1
+  fm_nm_skip_valid "$skip" "$mode" "$forge" "$pr" fm_dod_block || return 1
   fm_closes_valid "$closes" "$mode" "$forge" fm_dod_block || return 1
   if [ -n "$closes" ]; then
     contract_closes=" closes=$closes"
@@ -717,6 +801,12 @@ EOF
         fm_dod_manual_pr_block "$branch" "$forge_cli" "$draft_check" "$contract_forge$contract_consent$contract_closes" "$nm_base$nm_closes_manual" "$pr_base"
         return
       fi
+      if [ "$skip" != none ]; then
+        [ -z "$nm_base" ] || nm_base="This task's base branch is \`$base\`, not the repository default: pass \`--base-branch $base_q\` on every \`no-mistakes axi run\` that starts a run, so the pipeline rebases onto that branch.
+"
+        fm_dod_skip_block "$branch" "$skip" "$draft_check" "$contract_forge$contract_consent$contract_closes" "$nm_base$nm_closes" "${base:-the repository default branch}" "${base:+$base_q}"
+        return
+      fi
       cat <<EOF
 # Definition of done
 Delivery contract: mode=no-mistakes$contract_forge$contract_consent$contract_closes
@@ -779,6 +869,17 @@ fm_dod_note_reports_ci_ready() {  # <note>
 fm_dod_note_has_pr_reference() {  # <note>
   printf '%s' "$1" \
     | grep -Eq '(^|[^[:alnum:]])PR[[:space:]]*#[0-9]+([^[:alnum:]]|$)|/pull/[0-9]+([^[:alnum:]]|$)|/pulls/[0-9]+([^[:alnum:]]|$)|/merge_requests/[0-9]+([^[:alnum:]]|$)'
+}
+
+# 0 when a done: note reports a validated branch landed on its base by a
+# fast-forward push (`landed <sha> on <base>`), the ready report of a project
+# whose skip= list drops the pr step. It is gated like the other ready reports:
+# the named head must exist on a surviving remote ref.
+fm_dod_note_reports_landed_on_base() {  # <note>
+  case "$1" in
+    landed\ *\ on\ *) return 0 ;;
+  esac
+  return 1
 }
 
 # 0 when a done: note reports a change published to a Gerrit review server
@@ -853,7 +954,8 @@ fm_dod_should_gate_ship_done() {  # <kind> <mode> <line>
   case "$2" in
     direct-PR|local-only) return 0 ;;
     no-mistakes|'')
-      fm_dod_note_reports_ci_ready "$note" || fm_dod_note_reports_published_change "$note" ;;
+      fm_dod_note_reports_ci_ready "$note" || fm_dod_note_reports_published_change "$note" \
+        || fm_dod_note_reports_landed_on_base "$note" ;;
     *) return 1 ;;
   esac
 }

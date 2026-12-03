@@ -4555,6 +4555,24 @@ if [ "$KIND" = ship ]; then
   fi
   [ -n "$STANDING_PR" ] || STANDING_PR=auto
   [ "$MODE" = no-mistakes ] || STANDING_PR=auto
+  # The registered step-skip list is checked the same way: a brief that
+  # disagrees would run the pipeline with steps the project did not choose, or
+  # without ones it did.
+  if ! STANDING_SKIP=$("$FM_ROOT/bin/fm-project-mode.sh" --skip "$PROJ_NAME" 2>/dev/null); then
+    "$FM_ROOT/bin/fm-project-mode.sh" --skip "$PROJ_NAME" >/dev/null || true
+    echo "error: $ID cannot launch: the registry entry for $PROJ_NAME does not resolve to a delivery posture (see the refusal above); correct data/projects.md and spawn again" >&2
+    exit 1
+  fi
+  [ -n "$STANDING_SKIP" ] || STANDING_SKIP=none
+  [ "$MODE" = no-mistakes ] || STANDING_SKIP=none
+  BRIEF_SKIP=$(sed -n 's/^Delivery contract: mode=[^ ]*.*[[:space:]]skip=\([^ ]*\).*$/\1/p' "$BRIEF" | head -n 1)
+  [ -n "$BRIEF_SKIP" ] || BRIEF_SKIP=none
+  if [ "$BRIEF_SKIP" != "$STANDING_SKIP" ]; then
+    skip_scaffold="fm-brief.sh $ID $PROJ_NAME --mode $MODE"
+    [ "$STANDING_SKIP" = none ] || skip_scaffold="$skip_scaffold --skip $STANDING_SKIP"
+    echo "error: step-skip mismatch for $ID: $PROJ_NAME is registered skip=$STANDING_SKIP but $SOURCE_BRIEF records skip=$BRIEF_SKIP; keep the filled ## Captain's intent and ## Firstmate spec bodies, remove $SOURCE_BRIEF, re-scaffold it with $skip_scaffold, then re-fill those two subsections, so the pipeline skips exactly the steps the project says" >&2
+    exit 1
+  fi
   BRIEF_PR=$(sed -n 's/^Delivery contract: mode=[^ ]*.*[[:space:]]pr=\([^ ]*\).*$/\1/p' "$BRIEF" | head -n 1)
   [ -n "$BRIEF_PR" ] || BRIEF_PR=auto
   if [ "$BRIEF_PR" != "$STANDING_PR" ]; then

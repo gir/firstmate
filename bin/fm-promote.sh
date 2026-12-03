@@ -92,6 +92,7 @@ MODE_SET=0
 YOLO_SET=0
 FORGE=none
 PR_TEXT=auto
+SKIP_STEPS=none
 UPSTREAM_CONSENT=
 UPSTREAM_CONSENT_SET=0
 CLOSES=
@@ -253,6 +254,11 @@ if [ -n "$PROMOTE_PROJECT" ]; then
     exit 1
   fi
   [ "$MODE" != no-mistakes ] || PR_TEXT=${PROMOTE_STANDING_PR:-auto}
+  if ! PROMOTE_STANDING_SKIP=$("$FM_ROOT/bin/fm-project-mode.sh" --skip "$PROMOTE_PROJECT_NAME"); then
+    echo "error: $ID cannot promote: the registry entry for $PROMOTE_PROJECT_NAME does not resolve to a delivery posture (see the refusal above); correct data/projects.md and promote again" >&2
+    exit 1
+  fi
+  [ "$MODE" != no-mistakes ] || SKIP_STEPS=${PROMOTE_STANDING_SKIP:-none}
 fi
 BASE_BRANCH=$(sed -n 's/^base_branch=//p' "$META" | head -n 1)
 fm_base_branch_valid "$BASE_BRANCH" "$MODE" "$FORGE" "fm-promote.sh $ID" || exit 1
@@ -291,6 +297,7 @@ PROMOTE_FORGE_WORDS=
 [ "$FORGE" = none ] || PROMOTE_FORGE_WORDS=" forge=$FORGE"
 PROMOTE_PR_WORDS=
 [ "$PR_TEXT" = auto ] || PROMOTE_PR_WORDS=" pr=$PR_TEXT"
+[ "$SKIP_STEPS" = none ] || PROMOTE_PR_WORDS="$PROMOTE_PR_WORDS skip=$SKIP_STEPS"
 PROMOTE_CONSENT_WORDS=
 [ -z "$UPSTREAM_CONSENT" ] || PROMOTE_CONSENT_WORDS=" upstream-consent=$UPSTREAM_CONSENT"
 [ -z "$CLOSES" ] || PROMOTE_CONSENT_WORDS="$PROMOTE_CONSENT_WORDS closes=$CLOSES"
@@ -360,7 +367,7 @@ EOF
     printf '%s\n' "$PROMOTION_ASK_USER_BLOCK"
   fi
   printf '\n'
-  fm_dod_block "$MODE" "$ID" "$BRANCH" "$FORGE" "$BASE_BRANCH" "$UPSTREAM_CONSENT" "$PR_TEXT" "$CLOSES"
+  fm_dod_block "$MODE" "$ID" "$BRANCH" "$FORGE" "$BASE_BRANCH" "$UPSTREAM_CONSENT" "$PR_TEXT" "$CLOSES" "$SKIP_STEPS"
 }
 mkdir -p "$DATA/$ID"
 [ ! -d "$INSTRUCTIONS" ] || { echo "error: ship instructions path is a directory: $INSTRUCTIONS" >&2; exit 1; }

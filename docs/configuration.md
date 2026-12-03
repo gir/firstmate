@@ -2627,6 +2627,15 @@ Firstmate passes it to `bin/fm-brief.sh --pr manual` at intake the same way it p
 The generated brief then has the worker pass `--skip pr,ci` on every `no-mistakes axi run`, write the PR title and body itself, open or update the PR with `gh-axi`, and wait for the PR's checks; `bin/fm-dod-lib.sh` owns that text.
 The token is the thin registry form of no-mistakes' own keep-text option, [kunchenguid/no-mistakes#1648](https://github.com/kunchenguid/no-mistakes/issues/1648), and is meant to map onto it once that exists.
 
+## Step skipping (data/projects.md skip= token)
+
+A project with no `skip=` token runs every no-mistakes pipeline step and delivers through a PR.
+A project whose changes should be validated but land directly on the base branch is registered `[no-mistakes skip=pr,ci]`.
+`skip=<csv>` names pipeline steps to skip: `review`, `test`, `document`, `lint`, `pr`, `ci`. `push` is never skippable and `ci` requires `pr`; `bin/fm-project-mode.sh --skip <name>` reads it back (`none` when absent), and its header owns the grammar and refusals.
+It applies to a `no-mistakes` ship with no `forge=` binding and is mutually exclusive with `pr=manual`.
+Firstmate passes it to `bin/fm-brief.sh --skip <csv>` at intake, `bin/fm-spawn.sh` refuses a brief whose skip list disagrees with the registry (step-skip mismatch), and `bin/fm-promote.sh` reads it from the registry.
+When `pr` is skipped, the generated brief has the worker pass `--skip <csv>` on every `no-mistakes axi run`, then land the validated branch by fast-forward `git push origin <ship-branch>:<base>` (never forced) and report `done: landed <sha> on <base>`, which the named-head gate accepts only when that commit is on a surviving remote ref. `bin/fm-dod-lib.sh` owns that text.
+
 ## GitHub Enterprise hosts (config/github-hosts)
 
 `config/github-hosts` is an optional local, gitignored file naming the GitHub Enterprise hosts whose pull request URLs this home accepts, one lowercase hostname per line, such as `leadsonline.ghe.com`.

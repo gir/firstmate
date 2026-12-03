@@ -128,37 +128,51 @@
 # to the forge binding, so it prints even when the forge token is malformed;
 # every path that reads the forge binding (default, --forge, and spawn's
 # forge-agreement check) still refuses.
-# Usage: fm-project-mode.sh [--raw|--branch-prefix|--forge|--pr] <project-name>
+# With --skip it prints the project's registered no-mistakes step skips
+# (`skip=<csv>`, steps from review, test, document, lint, pr, ci) or `none`. The
+# pipeline then runs with those steps skipped (`--skip <csv>`); when `pr` is
+# skipped no pull request exists, so the worker lands the validated branch by a
+# fast-forward push of the base branch. `ci` needs `pr` beside it, `push` is never
+# skippable (its fixes would never reach the worker), and skip= is refused beside
+# pr=manual (which already implies skipping pr and ci), on direct-PR and local-only,
+# and beside a forge binding. A malformed skip binding is REFUSED in the default and
+# --pr and --skip output forms like a malformed forge or pr binding.
+# Usage: fm-project-mode.sh [--raw|--branch-prefix|--forge|--pr|--skip] <project-name>
 set -eu
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 FM_ROOT="${FM_ROOT_OVERRIDE:-$(cd "$SCRIPT_DIR/.." && pwd)}"
 FM_HOME="${FM_HOME:-${FM_ROOT_OVERRIDE:-$FM_ROOT}}"
+# shellcheck source=bin/fm-dod-lib.sh
+. "$SCRIPT_DIR/fm-dod-lib.sh"
 DATA="${FM_DATA_OVERRIDE:-$FM_HOME/data}"
 REG="$DATA/projects.md"
 RAW=0
 BRANCH_PREFIX_QUERY=0
 WANT_FORGE=0
 WANT_PR=0
+WANT_SKIP=0
 case "${1:-}" in
   --raw) RAW=1; shift ;;
   --branch-prefix) BRANCH_PREFIX_QUERY=1; shift ;;
   --forge) WANT_FORGE=1; shift ;;
   --pr) WANT_PR=1; shift ;;
+  --skip) WANT_SKIP=1; shift ;;
 esac
-NAME=${1:?usage: fm-project-mode.sh [--raw|--branch-prefix|--forge|--pr] <project-name>}
+NAME=${1:?usage: fm-project-mode.sh [--raw|--branch-prefix|--forge|--pr|--skip] <project-name>}
 
 if [ ! -f "$REG" ]; then
   echo "warn: no registry at $REG; defaulting $NAME to no-mistakes off" >&2
   if [ "$BRANCH_PREFIX_QUERY" -eq 1 ]; then
     echo "fm/"
   elif [ "$WANT_FORGE" -eq 1 ]; then echo none
-  elif [ "$WANT_PR" -eq 1 ]; then echo auto; else echo "no-mistakes off"; fi
+  elif [ "$WANT_PR" -eq 1 ]; then echo auto
+  elif [ "$WANT_SKIP" -eq 1 ]; then echo none; else echo "no-mistakes off"; fi
   exit 0
 fi
 
 # awk emits one "near <token>" line per keyed token whose key is a near miss of
-# `forge`, then "posture <mode> <yolo> <forge> <pr> <branch-prefix>" (branch-prefix
+# `forge`, then "posture <mode> <yolo> <forge> <pr> <skip> <branch-prefix>" (branch-prefix
 # is the raw prefix, defaulting to "fm/"; forge is `none` or the whole
 # `forge=<value>` token and pr is `auto` or the whole `pr=<value>` token, so an
 # empty value survives the split), or nothing if the project is
@@ -188,7 +202,7 @@ parsed=$(awk -v n="$NAME" '
     if (substr($0, 1, plen) != prefix) next
     after = substr($0, plen + 1);
     if (after != "" && substr(after, 1, 2) != " [" && substr(after, 1, 3) != " - ") next
-    mode="no-mistakes"; yolo="off"; branch="fm/"; forge="none"; pr="auto";
+    mode="no-mistakes"; yolo="off"; branch="fm/"; forge="none"; pr="auto"; skip="none";
     if (substr(after, 1, 2) == " [") {
       s="";
       nk = split(after, rest, " ");
@@ -205,6 +219,7 @@ parsed=$(awk -v n="$NAME" '
         if (a[j] ~ /^branch=/) { branch = substr(a[j], 8); continue }
         if (a[j] ~ /^forge=/) { forge = a[j]; continue }
         if (a[j] ~ /^pr=/) { pr = a[j]; continue }
+        if (a[j] ~ /^skip=/) { skip = a[j]; continue }
         if (a[j] ~ /^[^=]+=/) {
           key = substr(a[j], 1, index(a[j], "=") - 1);
           e = dist(key, "forge");
@@ -217,7 +232,7 @@ parsed=$(awk -v n="$NAME" '
     }
     # branch is printed LAST: an empty branch= override must survive as an
     # empty final field, which only holds when nothing follows it.
-    print "posture", mode, yolo, forge, pr, branch; exit
+    print "posture", mode, yolo, forge, pr, skip, branch; exit
   }
 ' "$REG")
 
@@ -226,7 +241,8 @@ if [ -z "$parsed" ]; then
   if [ "$BRANCH_PREFIX_QUERY" -eq 1 ]; then
     echo "fm/"
   elif [ "$WANT_FORGE" -eq 1 ]; then echo none
-  elif [ "$WANT_PR" -eq 1 ]; then echo auto; else echo "no-mistakes off"; fi
+  elif [ "$WANT_PR" -eq 1 ]; then echo auto
+  elif [ "$WANT_SKIP" -eq 1 ]; then echo none; else echo "no-mistakes off"; fi
   exit 0
 fi
 
@@ -239,13 +255,14 @@ while IFS=' ' read -r kind rest; do
 done <<EOF
 $parsed
 EOF
-while IFS=' ' read -r m y f p b; do
-  mode=$m; yolo=$y; rest_forge=$f; rest_pr=$p; branch=$b
+while IFS=' ' read -r m y f p sk b; do
+  mode=$m; yolo=$y; rest_forge=$f; rest_pr=$p; rest_skip=$sk; branch=$b
 done <<EOF
 $posture
 EOF
 forge=${rest_forge:-none}
 pr=${rest_pr:-auto}
+skip=${rest_skip:-none}
 case "$mode" in
   no-mistakes|direct-PR|local-only|no-mistakes-prod-only) ;;
   *) echo "warn: unknown mode \"$mode\" for $NAME; defaulting to no-mistakes off" >&2; mode=no-mistakes; yolo=off; branch=fm/ ;;
@@ -295,8 +312,24 @@ if [ "$pr" = manual ]; then
     exit 3
   fi
 fi
+case "$skip" in
+  none) ;;
+  skip=)
+    echo "refused: empty step-skip binding \"skip=\" registered for $NAME in $REG; give a comma-separated list of review, test, document, lint, pr, or ci, or no skip token at all; correct the registry entry" >&2
+    exit 3 ;;
+  skip=*)
+    skip=${skip#skip=}
+    skip_err=$(fm_nm_skip_valid "$skip" "$mode" "$forge" "$pr" fm-project-mode 2>&1 >/dev/null) || {
+      echo "refused: $NAME has skip=$skip registered in $REG: ${skip_err#error: fm-project-mode: }; correct the registry entry" >&2
+      exit 3
+    } ;;
+esac
 if [ "$WANT_PR" -eq 1 ]; then
   echo "$pr"
+  exit 0
+fi
+if [ "$WANT_SKIP" -eq 1 ]; then
+  echo "${skip#skip=}"
   exit 0
 fi
 if [ "$forge" = gerrit ] && [ "$yolo" = on ]; then
